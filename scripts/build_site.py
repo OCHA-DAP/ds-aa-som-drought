@@ -15,6 +15,9 @@ from pathlib import Path
 
 import ocha_stratus as stratus
 import pandas as pd
+import shapely
+from shapely.geometry import MultiPolygon, Polygon
+from shapely.geometry.polygon import orient
 
 from som_drought import history as h
 from som_drought.constants import STAGE
@@ -97,6 +100,48 @@ def common_driest(rows: list[dict], top: int = 5) -> list[dict]:
     return res
 
 
+def orient_clockwise(g):
+    if isinstance(g, Polygon):
+        return orient(g, sign=-1.0)
+    if isinstance(g, MultiPolygon):
+        return MultiPolygon([orient(p, sign=-1.0) for p in g.geoms])
+    return g
+
+
+def district_payload(rain2: pd.DataFrame) -> dict:
+    """District seasonality (2001-2025 averages) and simplified boundaries for the maps."""
+    c = (
+        rain2[rain2.year.between(*CLIM)]
+        .groupby(["pcode", "district", "region", "month"])
+        .rain_mm.mean()
+        .unstack()
+    )
+    ann = c.sum(axis=1)
+
+    def share(ms: tuple[int, ...]) -> pd.Series:
+        return (100 * c[list(ms)].sum(axis=1) / ann).round(1)
+
+    gdf = stratus.codab.load_codab_from_fieldmaps("SOM", 2).to_crs(4326)
+    # Plotly's map drawing is spherical: rings must run clockwise, or a district is drawn as
+    # the whole globe minus its shape. Round first, then orient, so rounding cannot flip a ring.
+    geom = shapely.set_precision(gdf.geometry.simplify(0.005, preserve_topology=True).values, 0.001)
+    gdf["geometry"] = [orient_clockwise(g) for g in geom]
+    gj = json.loads(
+        gdf.rename(columns={"adm2_src": "pcode"})[["pcode", "geometry"]].to_json(drop_id=True)
+    )
+    idx = c.index.to_frame(index=False)
+    return {
+        "pcode": idx.pcode.tolist(),
+        "district": idx.district.tolist(),
+        "region": idx.region.tolist(),
+        "annual": ann.round(0).tolist(),
+        "mam": share((3, 4, 5)).tolist(),
+        "amj": share((4, 5, 6)).tolist(),
+        "ond": share((10, 11, 12)).tolist(),
+        "geojson": gj,
+    }
+
+
 def ipc_payload(i: pd.DataFrame) -> dict:
     cur = (
         i[i.period == "current"]
@@ -135,10 +180,9 @@ def main() -> None:
     )
     s = stratus.load_parquet_from_blob(f"{h.PROC}/history/season_indicators.parquet", stage=STAGE)
     seasons = seasons_payload(s)
-    coast_df = stratus.load_parquet_from_blob(
-        f"{h.PROC}/history/coast_season_indicators.parquet", stage=STAGE
+    rain2 = stratus.load_parquet_from_blob(
+        f"{h.PROC}/swalim/rainfall_adm2_monthly.parquet", stage=STAGE
     )
-    coast = seasons_payload(coast_df)
     ipc = stratus.load_parquet_from_blob(f"{h.PROC}/ipc/ipc_national.parquet", stage=STAGE)
     few = stratus.load_parquet_from_blob(
         f"{h.PROC}/fewsnet/fewsnet_current_shares.parquet", stage=STAGE
@@ -149,8 +193,7 @@ def main() -> None:
         "seasons": seasons,
         "common": {k: common_driest(v) for k, v in seasons.items()},
         "rain_range": [int(rain.year.min()), int(rain[rain.month == 12].year.max())],
-        "coast": coast,
-        "coast_common": {k: common_driest(v) for k, v in coast.items()},
+        "districts": district_payload(rain2),
         "ipc": ipc_payload(ipc),
         "fewsnet": fewsnet_payload(few),
     }

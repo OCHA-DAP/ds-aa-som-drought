@@ -56,12 +56,15 @@
   .regions .r h4 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--text); }
   .legend { display: flex; gap: 16px; font-size: 13px; color: var(--text-2); margin: 2px 0 6px; flex-wrap: wrap; }
   .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .maps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; margin: 6px 0 4px; }
+  .maps h4 { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
+  .disclaimer { font-size: 12px; }
   footer { font-size: 14px; color: var(--text-2); padding: 4px 0 40px; }
   footer h2 { font-size: 16px; color: var(--text); margin: 8px 0; }
   footer dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px 14px; margin: 0 0 12px; }
   footer dt { font-weight: 600; color: var(--text); }
   footer dd { margin: 0; }
-  @media (max-width: 760px) { .tiles, .regions { grid-template-columns: 1fr 1fr; } header h1 { font-size: 25px; } footer dl { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) { .tiles, .regions { grid-template-columns: 1fr 1fr; } .maps { grid-template-columns: 1fr; } header h1 { font-size: 25px; } footer dl { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -71,7 +74,7 @@
   <p>When the Gu and Deyr rains fall, which seasons were driest, and how food insecurity changed.</p>
 </div></header>
 <nav><div class="wrap">
-  <a href="#seasonality">Seasonality</a><a href="#driest">Driest seasons</a><a href="#coast">Southern coast</a><a href="#foodsec">Food insecurity</a><a href="#data">About the data</a>
+  <a href="#seasonality">Seasonality</a><a href="#driest">Driest seasons</a><a href="#foodsec">Food insecurity</a><a href="#data">About the data</a>
 </div></nav>
 
 <div class="wrap">
@@ -91,6 +94,20 @@
       north-west to south.</p>
     <div class="regions" id="clim-regions"></div>
     <details><summary>Show as table</summary><div class="tablewrap" id="clim-table"></div></details>
+    <h3>By district</h3>
+    <p class="finding" id="district-finding"></p>
+    <p class="note">Averages over 2001-2025. Hover a district for its values.</p>
+    <div class="maps">
+      <div><h4>Annual rainfall (mm)</h4><div id="map-annual"></div></div>
+      <div><h4>March-May: % of the year's rainfall</h4><div id="map-mam"></div></div>
+      <div><h4>October-December: % of the year's rainfall</h4><div id="map-ond"></div></div>
+      <div><h4>March-May or April-June: which holds more rainfall</h4><div id="map-diff"></div></div>
+    </div>
+    <p class="note">The last map shows March-May's share of the year's rainfall minus April-June's, in percentage points:
+      blue where March-May holds more, orange where April-June holds more.</p>
+    <p class="note disclaimer">The boundaries and names shown and the designations used on these maps do not imply official
+      endorsement or acceptance by the United Nations.</p>
+    <details><summary>Show districts as a table</summary><div class="tablewrap" id="district-table"></div></details>
   </section>
 
   <section id="driest">
@@ -103,22 +120,6 @@
     <h3>Deyr, October-December</h3>
     <div id="rank-Deyr"></div>
     <details><summary>Show the five driest Deyr seasons as a table</summary><div class="tablewrap" id="table-Deyr"></div></details>
-  </section>
-
-  <section id="coast">
-    <h2>Southern coast</h2>
-    <p class="finding" id="coast-finding"></p>
-    <p class="note">Banadir, Lower Shabelle, Middle Juba and Lower Juba (15 districts), taken together. Rainfall is averaged
-      over the four regions, SPI-3 is the share of the 15 districts at -1.0 or below, and CDI is the share of their area in
-      moderate drought or worse. FAO publishes no ASI for the coast as a whole.</p>
-    <p class="note">Land cover (ESA WorldCover layers published by SWALIM): cropland is 18% of Lower Shabelle and 2% or less
-      of Banadir, Middle Juba and Lower Juba; rangeland is 80-96% of Lower Shabelle, Middle Juba and Lower Juba, and 58% of Banadir.</p>
-    <h3>Gu, March-May</h3>
-    <div id="coast-Gu"></div>
-    <details><summary>Show the five driest Gu seasons on the coast as a table</summary><div class="tablewrap" id="coast-table-Gu"></div></details>
-    <h3>Deyr, October-December</h3>
-    <div id="coast-Deyr"></div>
-    <details><summary>Show the five driest Deyr seasons on the coast as a table</summary><div class="tablewrap" id="coast-table-Deyr"></div></details>
   </section>
 
   <section id="foodsec">
@@ -217,6 +218,44 @@ let t = "<table><tr><th>Region</th>" + MON.map(m => `<th>${m}</th>`).join("") + 
 S.regions.forEach((r, i) => { t += `<tr><td>${r}</td>` + S.z[i].map(v => `<td class="num">${fmt(v)}</td>`).join("") + "</tr>"; });
 document.getElementById("clim-table").innerHTML = t + "</table>";
 
+
+// ---------- District maps ----------
+const Dd = DATA.districts;
+const diff = Dd.mam.map((v, i) => +(v - Dd.amj[i]).toFixed(1));
+function districtMap(div, z, scale, zmin, zmax, unit) {
+  Plotly.newPlot(div, [{
+    type: "choropleth", geojson: Dd.geojson, featureidkey: "properties.pcode", locations: Dd.pcode, z,
+    zmin, zmax, colorscale: scale, marker: {line: {color: "#ffffff", width: 0.6}},
+    colorbar: {thickness: 10, outlinewidth: 0, len: 0.8, ticksuffix: unit, tickfont: {...FONT, size: 11}},
+    customdata: Dd.pcode.map((_, i) => [Dd.district[i], Dd.region[i], Dd.annual[i], Dd.mam[i], Dd.amj[i], Dd.ond[i]]),
+    hovertemplate: "<b>%{customdata[0]}</b>, %{customdata[1]}<br>Annual: %{customdata[2]:.0f} mm<br>" +
+      "March-May: %{customdata[3]:.0f}%, April-June: %{customdata[4]:.0f}%<br>October-December: %{customdata[5]:.0f}%<extra></extra>"
+  }], {...BASE, height: 380, margin: {l: 0, r: 0, t: 4, b: 0}, dragmode: false,
+    geo: {fitbounds: "locations", visible: false, projection: {type: "mercator"}, bgcolor: "rgba(0,0,0,0)"}},
+    {...CFG, scrollZoom: false});
+}
+const SEQ = [[0, "#f6f9fe"], [0.25, "#c3d9f3"], [0.55, "#6fa9e6"], [0.8, "#2f74c4"], [1, "#0f3b6e"]];
+const DIV = [[0, "#b8460b"], [0.25, "#ec9a5f"], [0.5, "#eeeeee"], [0.75, "#8db8ea"], [1, "#1f5fa8"]];
+const lim = Math.ceil(Math.max(...diff.map(Math.abs)));
+const sh0 = Math.floor(Math.min(...Dd.mam, ...Dd.ond)), sh1 = Math.ceil(Math.max(...Dd.mam, ...Dd.ond));
+districtMap("map-annual", Dd.annual, SEQ, 0, Math.max(...Dd.annual), "");
+districtMap("map-mam", Dd.mam, SEQ, sh0, sh1, "%");
+districtMap("map-ond", Dd.ond, SEQ, sh0, sh1, "%");
+districtMap("map-diff", diff, DIV, -lim, lim, " pts");
+
+const amjMore = diff.map((v, i) => [v, i]).filter(d => d[0] < 0).sort((a, b) => a[0] - b[0]);
+const mamMore = diff.filter(v => v > 0).length;
+const topAmj = amjMore.slice(0, 5).map(d => `${Dd.district[d[1]]} (${Dd.region[d[1]]})`);
+document.getElementById("district-finding").textContent =
+  `April-June holds more of the year's rainfall than March-May in ${amjMore.length} of ${diff.length} districts, ` +
+  `most of all in ${list(topAmj)}. March-May holds more in ${mamMore}.`;
+
+let dt = "<table><tr><th>District</th><th>Region</th><th>Annual (mm)</th><th>March-May</th><th>April-June</th><th>October-December</th></tr>";
+Dd.pcode.map((_, i) => i).sort((a, b) => Dd.region[a].localeCompare(Dd.region[b]) || Dd.district[a].localeCompare(Dd.district[b]))
+  .forEach(i => { dt += `<tr><td>${Dd.district[i]}</td><td>${Dd.region[i]}</td><td class="num">${Dd.annual[i].toFixed(0)}</td>` +
+    [Dd.mam[i], Dd.amj[i], Dd.ond[i]].map(v => `<td class="num">${v.toFixed(0)}%</td>`).join("") + "</tr>"; });
+document.getElementById("district-table").innerHTML = dt + "</table>";
+
 // ---------- Driest seasons ----------
 const HOT = "#d9590f";
 const PANEL = {
@@ -259,24 +298,14 @@ function drawSeason(divId, tableId, rows, season) {
   document.getElementById(tableId).innerHTML = tb + "</table>";
 }
 
-const parts = [], coastParts = [];
+const parts = [];
 for (const season of ["Gu", "Deyr"]) {
   drawSeason(`rank-${season}`, `table-${season}`, DATA.seasons[season], season);
-  drawSeason(`coast-${season}`, `coast-table-${season}`, DATA.coast[season], season);
   const c = DATA.common[season];
   document.getElementById(`tile-${season.toLowerCase()}`).innerHTML =
     c.map(d => `<span class="year" title="among the five driest in ${d.hits} of ${d.of} indicators">${d.year}</span>`).join("");
   if (c.length) parts.push(`${season} ${list(c.map(d => String(d.year)))}`);
-  const nat = new Set(c.map(d => d.year)), co = DATA.coast_common[season].map(d => d.year);
-  const shared = co.filter(y => nat.has(y)), coastOnly = co.filter(y => !nat.has(y)),
-        natOnly = [...nat].filter(y => !co.includes(y));
-  coastParts.push(`${season}: ${list(co.map(String))} on the coast` +
-    (shared.length ? `; ${list(shared.map(String))} also nationally` : "") +
-    (coastOnly.length ? `; ${list(coastOnly.map(String))} on the coast only` : "") +
-    (natOnly.length ? `; ${list(natOnly.map(String))} nationally only` : "") + ".");
 }
-document.getElementById("coast-finding").textContent =
-  "Driest seasons (among the five driest in all, or all but one, of the indicators). " + coastParts.join(" ");
 document.getElementById("driest-finding").textContent = parts.length
   ? `Seasons among the five driest in all, or all but one, of the indicators that cover them: ${parts.join("; ")}.`
   : "No season is among the five driest in all, or all but one, of the indicators that cover it.";

@@ -234,82 +234,41 @@ def fewsnet_current_shares(save: bool = True) -> pd.DataFrame:
     return df
 
 
-COAST = ["SO22", "SO23", "SO27", "SO28"]  # Banadir, Lower Shabelle, Middle Juba, Lower Juba
+def rainfall_adm2_monthly(save: bool = True, workers: int = 8) -> pd.DataFrame:
+    """Mean monthly rainfall (mm) per district (COD admin 2) from SWALIM's CHIRPS rasters."""
+    from concurrent.futures import ThreadPoolExecutor
 
-
-def region_pixel_counts() -> pd.Series:
-    """Rainfall-grid pixels per region (pixel-centre rule), to average regions as one area."""
-    name = _blobs(f"{RAW}/swalim/rainfall/geotiff/")[-1]
-    with rasterio.open(io.BytesIO(stratus.load_blob_data(name, stage=STAGE))) as src:
+    districts = stratus.codab.load_codab_from_fieldmaps("SOM", 2).to_crs(4326)
+    names = _blobs(f"{RAW}/swalim/rainfall/geotiff/")
+    with rasterio.open(io.BytesIO(stratus.load_blob_data(names[0], stage=STAGE))) as src:
         shape, transform = src.shape, src.transform
-    regions = adm1()
-    return pd.Series(
-        {
-            r.adm1_src: int(
-                rasterize([(r.geometry, 1)], out_shape=shape, transform=transform).sum()
-            )
-            for r in regions.itertuples()
-        }
-    )
+    masks = {
+        d.adm2_src: rasterize(
+            [(d.geometry, 1)], out_shape=shape, transform=transform, all_touched=True
+        ).astype(bool)
+        for d in districts.itertuples()
+    }
 
+    def one(name: str) -> list[dict]:
+        y, m = _ym(name)
+        with rasterio.open(io.BytesIO(stratus.load_blob_data(name, stage=STAGE))) as src:
+            if (src.shape, src.transform) != (shape, transform):
+                raise ValueError(f"grid changed at {name}")
+            arr = src.read(1).astype("float64")
+            if src.nodata is not None:
+                arr[arr == src.nodata] = np.nan
+        return [
+            {"year": y, "month": m, "pcode": p, "rain_mm": np.nanmean(arr[k])}
+            for p, k in masks.items()
+        ]
 
-def coast_season_indicators(
-    rain: pd.DataFrame, spi_d: pd.DataFrame, cdi_d: pd.DataFrame, save: bool = True
-) -> pd.DataFrame:
-    """Season indicators for the southern coast regions taken together.
-
-    Rainfall: pixel-weighted mean of the four regions. SPI-3: share of the coast's districts
-    at -1.0 or below. CDI: share of the coast's area in moderate drought or worse, weighting
-    each district's class shares by its area (COD boundaries)."""
-    px = region_pixel_counts()[COAST]
-    r = rain[rain.pcode.isin(COAST)].assign(w=lambda x: x.pcode.map(px))
-    coast = (
-        r.groupby(["year", "month"])
-        .apply(lambda x: np.average(x.rain_mm, weights=x.w))
-        .rename("rain_mm")
-    )
-    coast = coast.reset_index()
-    out = []
-    for season, months in SEASONS.items():
-        g = coast[coast.month.isin(months)].groupby("year")
-        tot = g.rain_mm.sum()[g.size() == 3]
-        base = tot.loc[2001:2025].mean()
-        out.append(
-            pd.DataFrame(
-                {"year": tot.index, "season": season, "rain_pct_avg": 100 * tot.values / base}
-            )
-        )
-    df = pd.concat(out)
-
-    end = pd.DataFrame([(s, m) for s, m in SEASON_END.items()], columns=["season", "month"])
-    in_coast = lambda d: d[d.pcode.str[:4].isin(COAST)].merge(end, on="month")
-    spi = (
-        in_coast(spi_d)
-        .assign(dry=lambda x: x.mean_value <= -1.0)
-        .groupby(["year", "season"])
-        .dry.mean()
-        .mul(100)
-        .rename("spi_pct_districts_le_m1")
-    )
-    adm2 = stratus.codab.load_codab_from_fieldmaps("SOM", 2).to_crs(6933)  # equal-area
-    area = pd.Series(adm2.geometry.area.values, index=adm2.adm2_src)
-    c = in_coast(cdi_d).assign(
-        a=lambda x: x.pcode.map(area),
-        mod=lambda x: x[["pct_moderate", "pct_severe", "pct_extreme"]].sum(axis=1),
-    )
-    cdi = (
-        c.groupby(["year", "season"])
-        .apply(lambda x: np.average(x["mod"], weights=x.a))
-        .rename("cdi_pct_moderate_plus")
-    )
-    df = (
-        df.merge(spi.reset_index(), on=["year", "season"], how="outer")
-        .merge(cdi.reset_index(), on=["year", "season"], how="outer")
-        .sort_values(["year", "season"], ascending=[True, False])
-        .reset_index(drop=True)
-    )
+    with ThreadPoolExecutor(workers) as ex:
+        rows = [r for part in ex.map(one, names) for r in part]
+    df = pd.DataFrame(rows)
+    meta = districts.set_index("adm2_src")[["adm2_name", "adm1_name"]]
+    df = df.join(meta, on="pcode").rename(columns={"adm2_name": "district", "adm1_name": "region"})
     if save:
         stratus.upload_parquet_to_blob(
-            df, f"{PROC}/history/coast_season_indicators.parquet", stage=STAGE
+            df, f"{PROC}/swalim/rainfall_adm2_monthly.parquet", stage=STAGE
         )
     return df
