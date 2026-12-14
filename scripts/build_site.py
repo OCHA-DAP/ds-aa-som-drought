@@ -135,6 +135,10 @@ def main() -> None:
     )
     s = stratus.load_parquet_from_blob(f"{h.PROC}/history/season_indicators.parquet", stage=STAGE)
     seasons = seasons_payload(s)
+    coast_df = stratus.load_parquet_from_blob(
+        f"{h.PROC}/history/coast_season_indicators.parquet", stage=STAGE
+    )
+    coast = seasons_payload(coast_df)
     ipc = stratus.load_parquet_from_blob(f"{h.PROC}/ipc/ipc_national.parquet", stage=STAGE)
     few = stratus.load_parquet_from_blob(
         f"{h.PROC}/fewsnet/fewsnet_current_shares.parquet", stage=STAGE
@@ -145,6 +149,8 @@ def main() -> None:
         "seasons": seasons,
         "common": {k: common_driest(v) for k, v in seasons.items()},
         "rain_range": [int(rain.year.min()), int(rain[rain.month == 12].year.max())],
+        "coast": coast,
+        "coast_common": {k: common_driest(v) for k, v in coast.items()},
         "ipc": ipc_payload(ipc),
         "fewsnet": fewsnet_payload(few),
     }

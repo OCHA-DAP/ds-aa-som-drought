@@ -28,6 +28,10 @@ def main() -> None:
         spi = h.swalim_district_monthly("spi3")
         h.swalim_district_monthly("cdi")
     seasons = h.season_indicators(rain, spi)
+    cdi = stratus.load_parquet_from_blob(
+        f"{h.PROC}/swalim/cdi_district_monthly.parquet", stage=STAGE
+    )
+    h.coast_season_indicators(rain, spi, cdi)
     h.ipc_national()
     h.fewsnet_current_shares()
     print(rain.groupby("pcode").size().describe())

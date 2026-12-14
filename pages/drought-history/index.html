@@ -71,7 +71,7 @@
   <p>When the Gu and Deyr rains fall, which seasons were driest, and how food insecurity changed.</p>
 </div></header>
 <nav><div class="wrap">
-  <a href="#seasonality">Seasonality</a><a href="#driest">Driest seasons</a><a href="#foodsec">Food insecurity</a><a href="#data">About the data</a>
+  <a href="#seasonality">Seasonality</a><a href="#driest">Driest seasons</a><a href="#coast">Southern coast</a><a href="#foodsec">Food insecurity</a><a href="#data">About the data</a>
 </div></nav>
 
 <div class="wrap">
@@ -103,6 +103,22 @@
     <h3>Deyr, October-December</h3>
     <div id="rank-Deyr"></div>
     <details><summary>Show the five driest Deyr seasons as a table</summary><div class="tablewrap" id="table-Deyr"></div></details>
+  </section>
+
+  <section id="coast">
+    <h2>Southern coast</h2>
+    <p class="finding" id="coast-finding"></p>
+    <p class="note">Banadir, Lower Shabelle, Middle Juba and Lower Juba (15 districts), taken together. Rainfall is averaged
+      over the four regions, SPI-3 is the share of the 15 districts at -1.0 or below, and CDI is the share of their area in
+      moderate drought or worse. FAO publishes no ASI for the coast as a whole.</p>
+    <p class="note">Land cover (ESA WorldCover layers published by SWALIM): cropland is 18% of Lower Shabelle and 2% or less
+      of Banadir, Middle Juba and Lower Juba; rangeland is 80-96% of Lower Shabelle, Middle Juba and Lower Juba, and 58% of Banadir.</p>
+    <h3>Gu, March-May</h3>
+    <div id="coast-Gu"></div>
+    <details><summary>Show the five driest Gu seasons on the coast as a table</summary><div class="tablewrap" id="coast-table-Gu"></div></details>
+    <h3>Deyr, October-December</h3>
+    <div id="coast-Deyr"></div>
+    <details><summary>Show the five driest Deyr seasons on the coast as a table</summary><div class="tablewrap" id="coast-table-Deyr"></div></details>
   </section>
 
   <section id="foodsec">
@@ -209,9 +225,7 @@ const PANEL = {
   cdi_pct_moderate_plus: {title: "CDI: % of area in moderate drought or worse"},
   asi_pct: {title: "ASI: % of cropland under stress"},
 };
-const parts = [];
-for (const season of ["Gu", "Deyr"]) {
-  const rows = DATA.seasons[season];
+function drawSeason(divId, tableId, rows, season) {
   const years = [...new Set(rows.flatMap(r => r.years))].sort();
   const n = rows.length, gap = 0.07, h = (1 - gap * (n - 1)) / n;
   const traces = [], layout = {...BASE, height: 150 * n + 40, margin: {l: 40, r: 8, t: 22, b: 30}, showlegend: false,
@@ -236,20 +250,33 @@ for (const season of ["Gu", "Deyr"]) {
     if (PANEL[r.key].ref) layout.shapes.push({type: "line", xref: "paper", yref: "y" + ax, x0: 0, x1: 1,
       y0: PANEL[r.key].ref, y1: PANEL[r.key].ref, line: {color: MUTED, width: 1, dash: "dot"}});
   });
-  Plotly.newPlot(`rank-${season}`, traces, layout, CFG);
-
+  Plotly.newPlot(divId, traces, layout, CFG);
   let tb = "<table><tr><th>Indicator</th>" + [1,2,3,4,5].map(k => `<th>${k}</th>`).join("") + "</tr>";
   rows.forEach(r => {
     const order = r.years.map((y, i) => [y, r.ranks[i], r.values[i]]).filter(d => d[1] != null).sort((a, b) => a[1] - b[1]).slice(0, 5);
     tb += `<tr><td>${r.label} (${r.first}-${r.last})</td>` + order.map(d => `<td>${d[0]}: ${fmt(d[2], 1)}</td>`).join("") + "</tr>";
   });
-  document.getElementById(`table-${season}`).innerHTML = tb + "</table>";
+  document.getElementById(tableId).innerHTML = tb + "</table>";
+}
 
+const parts = [], coastParts = [];
+for (const season of ["Gu", "Deyr"]) {
+  drawSeason(`rank-${season}`, `table-${season}`, DATA.seasons[season], season);
+  drawSeason(`coast-${season}`, `coast-table-${season}`, DATA.coast[season], season);
   const c = DATA.common[season];
   document.getElementById(`tile-${season.toLowerCase()}`).innerHTML =
     c.map(d => `<span class="year" title="among the five driest in ${d.hits} of ${d.of} indicators">${d.year}</span>`).join("");
   if (c.length) parts.push(`${season} ${list(c.map(d => String(d.year)))}`);
+  const nat = new Set(c.map(d => d.year)), co = DATA.coast_common[season].map(d => d.year);
+  const shared = co.filter(y => nat.has(y)), coastOnly = co.filter(y => !nat.has(y)),
+        natOnly = [...nat].filter(y => !co.includes(y));
+  coastParts.push(`${season}: ${list(co.map(String))} on the coast` +
+    (shared.length ? `; ${list(shared.map(String))} also nationally` : "") +
+    (coastOnly.length ? `; ${list(coastOnly.map(String))} on the coast only` : "") +
+    (natOnly.length ? `; ${list(natOnly.map(String))} nationally only` : "") + ".");
 }
+document.getElementById("coast-finding").textContent =
+  "Driest seasons (among the five driest in all, or all but one, of the indicators). " + coastParts.join(" ");
 document.getElementById("driest-finding").textContent = parts.length
   ? `Seasons among the five driest in all, or all but one, of the indicators that cover them: ${parts.join("; ")}.`
   : "No season is among the five driest in all, or all but one, of the indicators that cover it.";
