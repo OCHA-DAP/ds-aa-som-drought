@@ -1,0 +1,23 @@
+[project]
+name = "ds-aa-som-drought"
+version = "0.1.0"
+description = "Somalia drought anticipatory action: data and analysis for drought monitoring and triggers"
+requires-python = ">=3.11"
+dependencies = [
+    "ocha-stratus>=0.1.9",
+    "pandas>=2.2",
+    "requests>=2.32",
+]
+
+[dependency-groups]
+dev = ["ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/som_drought"]
+
+[tool.ruff]
+line-length = 100
