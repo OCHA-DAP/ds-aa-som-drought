@@ -1,0 +1,163 @@
+"""Build the Pages site into _site/ from the processed tables on blob.
+
+    uv run scripts/build_site.py
+
+_site/index.html                   landing page
+_site/drought-history/index.html   seasonality, driest seasons, food insecurity
+_site/assets/plotly.min.js         bundled so the page works without a CDN
+"""
+
+import datetime as dt
+import json
+import shutil
+import urllib.request
+from pathlib import Path
+
+import ocha_stratus as stratus
+import pandas as pd
+
+from som_drought import history as h
+from som_drought.constants import STAGE
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGES = ROOT / "pages"
+SITE = ROOT / "_site"
+FIRST_YEAR = 2003  # first year all three SWALIM products cover
+CLIM = (2001, 2025)
+PLOTLY = "plotly-2.35.2.min.js"
+PLOTLY_CACHE = ROOT / "data" / PLOTLY
+
+# indicator key, short label, label, unit, True if a higher value is drier
+INDICATORS = [
+    ("rain_pct_avg", "Rainfall", "Rainfall (% of 2001-2025 average)", "% of average", False),
+    (
+        "spi_pct_districts_le_m1",
+        "SPI-3",
+        "SPI-3: districts at -1.0 or below",
+        "% of districts",
+        True,
+    ),
+    ("cdi_pct_moderate_plus", "CDI", "CDI: area in moderate drought or worse", "% of area", True),
+    ("asi_pct", "ASI", "ASI: cropland under stress", "% of cropland", True),
+]
+
+
+def seasonality(rain: pd.DataFrame) -> dict:
+    r = rain[rain.year.between(*CLIM)]
+    clim = r.groupby(["pcode", "region", "month"]).rain_mm.mean().reset_index()
+    nat = clim[clim.pcode == "SO"].sort_values("month")
+    reg = clim[clim.pcode != "SO"].sort_values(["pcode", "month"])
+    regions = reg.drop_duplicates("pcode")[["pcode", "region"]]
+    z = [reg[reg.pcode == p].rain_mm.round(1).tolist() for p in regions.pcode]
+    return {
+        "national": nat.rain_mm.round(1).tolist(),
+        "regions": regions.region.tolist(),
+        "z": z,
+        "n_years": int(r.year.nunique()),
+    }
+
+
+def seasons_payload(s: pd.DataFrame) -> dict:
+    out = {}
+    for season in ("Gu", "Deyr"):
+        d = s[(s.season == season) & (s.year >= FIRST_YEAR)].set_index("year").sort_index()
+        rows = []
+        for key, short, label, unit, higher_dry in INDICATORS:
+            if key not in d or d[key].notna().sum() == 0:
+                continue
+            v = d[key]
+            rank = v.rank(ascending=not higher_dry, method="min")
+            rows.append(
+                {
+                    "key": key,
+                    "short": short,
+                    "label": label,
+                    "unit": unit,
+                    "years": [int(y) for y in v.index],
+                    "values": [None if pd.isna(x) else round(float(x), 1) for x in v],
+                    "ranks": [None if pd.isna(x) else int(x) for x in rank],
+                    "n": int(v.notna().sum()),
+                    "first": int(v.dropna().index.min()),
+                    "last": int(v.dropna().index.max()),
+                }
+            )
+        out[season] = rows
+    return out
+
+
+def common_driest(rows: list[dict], top: int = 5) -> list[dict]:
+    """Seasons in the `top` driest of at least all-but-one of the indicators that cover them."""
+    years = sorted({y for r in rows for y, v in zip(r["years"], r["values"]) if v is not None})
+    res = []
+    for y in years:
+        cov = [r for r in rows if y in r["years"] and r["values"][r["years"].index(y)] is not None]
+        hits = [r["label"] for r in cov if r["ranks"][r["years"].index(y)] <= top]
+        if len(cov) >= 2 and len(hits) >= len(cov) - 1 and len(hits) >= 2:
+            res.append({"year": y, "hits": len(hits), "of": len(cov)})
+    return res
+
+
+def ipc_payload(i: pd.DataFrame) -> dict:
+    cur = (
+        i[i.period == "current"]
+        .sort_values("analysis_id")
+        .drop_duplicates("period_start", keep="last")
+    )
+    cur = cur.sort_values("period_start")
+    return {
+        "x": cur.period_start.dt.strftime("%Y-%m-%d").tolist(),
+        "end": cur.period_end.dt.strftime("%Y-%m-%d").tolist(),
+        "title": cur.title.tolist(),
+        **{f"p{k}": (cur[f"phase{k}"].fillna(0) / 1e6).round(3).tolist() for k in (3, 4, 5)},
+    }
+
+
+def fewsnet_payload(f: pd.DataFrame) -> dict:
+    return {
+        "x": f["round"].dt.strftime("%Y-%m-%d").tolist(),
+        "p3": f.pct_phase3plus.round(1).tolist(),
+        "p4": f.pct_phase4plus.round(1).tolist(),
+        "n": f.n_units.tolist(),
+    }
+
+
+def plotly_asset(dest: Path) -> None:
+    if not PLOTLY_CACHE.exists():
+        PLOTLY_CACHE.parent.mkdir(exist_ok=True)
+        urllib.request.urlretrieve(f"https://cdn.plot.ly/{PLOTLY}", PLOTLY_CACHE)
+    dest.mkdir(parents=True, exist_ok=True)
+    shutil.copy(PLOTLY_CACHE, dest / "plotly.min.js")
+
+
+def main() -> None:
+    rain = stratus.load_parquet_from_blob(
+        f"{h.PROC}/swalim/rainfall_adm1_monthly.parquet", stage=STAGE
+    )
+    s = stratus.load_parquet_from_blob(f"{h.PROC}/history/season_indicators.parquet", stage=STAGE)
+    seasons = seasons_payload(s)
+    ipc = stratus.load_parquet_from_blob(f"{h.PROC}/ipc/ipc_national.parquet", stage=STAGE)
+    few = stratus.load_parquet_from_blob(
+        f"{h.PROC}/fewsnet/fewsnet_current_shares.parquet", stage=STAGE
+    )
+    data = {
+        "built": dt.date.today().isoformat(),
+        "seasonality": seasonality(rain),
+        "seasons": seasons,
+        "common": {k: common_driest(v) for k, v in seasons.items()},
+        "rain_range": [int(rain.year.min()), int(rain[rain.month == 12].year.max())],
+        "ipc": ipc_payload(ipc),
+        "fewsnet": fewsnet_payload(few),
+    }
+    if SITE.exists():
+        shutil.rmtree(SITE)
+    shutil.copytree(PAGES, SITE)
+    plotly_asset(SITE / "assets")
+    page = SITE / "drought-history" / "index.html"
+    page.write_text(
+        page.read_text(encoding="utf8").replace("__DATA__", json.dumps(data)), encoding="utf8"
+    )
+    print(json.dumps(data["common"]), "\nbuilt", SITE)
+
+
+if __name__ == "__main__":
+    main()

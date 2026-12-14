@@ -28,6 +28,7 @@ from som_drought.constants import (
     PROJECT_PREFIX,
     STAGE,
     SWALIM_API,
+    SWALIM_NO_DISTRICT_STATS,
     SWALIM_WMS_CAPS,
 )
 
@@ -103,13 +104,17 @@ def load_swalim(
             time.sleep(PAUSE_S)
         else:
             done["skipped"] += 1
-        if csv not in have or (y, m) in refresh:
+        if product not in SWALIM_NO_DISTRICT_STATS and (csv not in have or (y, m) in refresh):
             r = _get(f"{SWALIM_API}/stats/district/download.csv", params)
             _check_district_csv(r.text)
             stratus.upload_blob_data(r.content, csv, stage=STAGE, content_type="text/csv")
             done["district"] += 1
             time.sleep(PAUSE_S)
 
+    done["months"] = len(months)
+    done["first"], done["last"] = months[0], months[-1]
+    if product in SWALIM_NO_DISTRICT_STATS:
+        return done
     today = dt.date.today().isoformat()
     r = _get(f"{SWALIM_API}/stats/national/", {"product": product})
     if not r.json().get("series"):
@@ -120,8 +125,6 @@ def load_swalim(
         stage=STAGE,
         content_type="application/json",
     )
-    done["months"] = len(months)
-    done["first"], done["last"] = months[0], months[-1]
     return done
 
 

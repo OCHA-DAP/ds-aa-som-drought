@@ -4,8 +4,12 @@ version = "0.1.0"
 description = "Somalia drought anticipatory action: data and analysis for drought monitoring and triggers"
 requires-python = ">=3.11"
 dependencies = [
+    "geopandas>=1.2.1",
+    "numpy>=2.4.6",
     "ocha-stratus>=0.1.9",
     "pandas>=2.2",
+    "pyarrow>=26.0.1",
+    "rasterio>=1.4.4",
     "requests>=2.32",
 ]
 

@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Somalia: rainfall seasons, driest seasons and food insecurity</title>
+<script src="../assets/plotly.min.js"></script>
+<style>
+  :root {
+    --ocha-blue: #418fde;      /* OCHA primary, Pantone 279C */
+    --ocha-blue-dark: #1f5fa8;
+    --ocha-blue-light: #eaf2fc;
+    --text: #1f2933; --text-2: #5b6573; --rule: #e3e7ec; --bg: #f5f7fa; --card: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.55; font-size: 16px;
+         font-family: "Roboto", "Segoe UI", Arial, sans-serif; }
+  a { color: var(--ocha-blue-dark); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+  header { background: var(--ocha-blue); color: #fff; }
+  header .wrap { padding-top: 16px; padding-bottom: 28px; }
+  .home { display: inline-block; padding: 2px 12px; border: 1px solid rgba(255,255,255,.6); border-radius: 999px;
+          color: #fff; text-decoration: none; font-size: 14px; }
+  .home:hover { background: rgba(255,255,255,.15); }
+  header h1 { font-size: 30px; line-height: 1.2; font-weight: 700; margin: 20px 0 8px; }
+  header p { margin: 0; font-size: 17px; max-width: 760px; color: #f2f7fd; }
+
+  nav { background: var(--card); border-bottom: 1px solid var(--rule); position: sticky; top: 0; z-index: 5; }
+  nav .wrap { display: flex; gap: 24px; overflow-x: auto; }
+  nav a { padding: 12px 0; font-size: 15px; color: var(--text-2); text-decoration: none; border-bottom: 3px solid transparent; white-space: nowrap; }
+  nav a:hover { color: var(--ocha-blue-dark); border-bottom-color: var(--ocha-blue); }
+
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 24px 0 0; }
+  .tile { background: var(--card); border: 1px solid var(--rule); border-top: 4px solid var(--ocha-blue);
+          border-radius: 6px; padding: 14px 16px; }
+  .tile h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
+  .tile p { margin: 0; font-size: 15px; }
+  .years { display: flex; flex-wrap: wrap; gap: 6px; }
+  .year { background: var(--ocha-blue-light); color: var(--ocha-blue-dark); border-radius: 4px; padding: 1px 8px; font-weight: 600; }
+
+  section { background: var(--card); border: 1px solid var(--rule); border-radius: 6px; padding: 20px 24px 16px; margin: 20px 0; }
+  section h2 { font-size: 22px; margin: 0 0 4px; color: var(--text); }
+  section h3 { font-size: 16px; margin: 20px 0 2px; }
+  .finding { font-size: 17px; margin: 4px 0 8px; max-width: 880px; }
+  .note { font-size: 14px; color: var(--text-2); margin: 0 0 4px; max-width: 880px; }
+  details { margin: 4px 0 6px; font-size: 14px; }
+  summary { cursor: pointer; color: var(--ocha-blue-dark); }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; margin: 8px 0; font-size: 13.5px; }
+  th, td { padding: 4px 9px; border-bottom: 1px solid var(--rule); text-align: left; white-space: nowrap; }
+  th { font-weight: 600; background: #f7f9fb; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  .regions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 16px; margin-top: 4px; }
+  .regions .r h4 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--text); }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--text-2); margin: 2px 0 6px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  footer { font-size: 14px; color: var(--text-2); padding: 4px 0 40px; }
+  footer h2 { font-size: 16px; color: var(--text); margin: 8px 0; }
+  footer dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px 14px; margin: 0 0 12px; }
+  footer dt { font-weight: 600; color: var(--text); }
+  footer dd { margin: 0; }
+  @media (max-width: 760px) { .tiles, .regions { grid-template-columns: 1fr 1fr; } header h1 { font-size: 25px; } footer dl { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="home" href="../">&larr; Home</a>
+  <h1>Somalia: rainfall seasons, driest seasons and food insecurity</h1>
+  <p>When the Gu and Deyr rains fall, which seasons were driest, and how food insecurity changed.</p>
+</div></header>
+<nav><div class="wrap">
+  <a href="#seasonality">Seasonality</a><a href="#driest">Driest seasons</a><a href="#foodsec">Food insecurity</a><a href="#data">About the data</a>
+</div></nav>
+
+<div class="wrap">
+  <div class="tiles">
+    <div class="tile"><h3>Rainy seasons</h3><p id="tile-seasons"></p></div>
+    <div class="tile"><h3>Driest Gu seasons</h3><div class="years" id="tile-gu"></div></div>
+    <div class="tile"><h3>Driest Deyr seasons</h3><div class="years" id="tile-deyr"></div></div>
+  </div>
+
+  <section id="seasonality">
+    <h2>Seasonality</h2>
+    <p class="finding" id="season-finding"></p>
+    <div class="legend"><span><i style="background:#418fde"></i>Gu and Deyr months</span><span><i style="background:#c9d6e6"></i>Other months</span></div>
+    <div id="clim-national"></div>
+    <h3>By region</h3>
+    <p class="note">Average monthly rainfall, 2001-2025, in mm, on the same scale for every region. Regions run from
+      north-west to south.</p>
+    <div class="regions" id="clim-regions"></div>
+    <details><summary>Show as table</summary><div class="tablewrap" id="clim-table"></div></details>
+  </section>
+
+  <section id="driest">
+    <h2>Driest seasons</h2>
+    <p class="finding" id="driest-finding"></p>
+    <div class="legend"><span><i style="background:#d9590f"></i>Five driest seasons of the indicator (number = rank)</span><span><i style="background:#c9d6e6"></i>Other seasons</span></div>
+    <h3>Gu, March-May</h3>
+    <div id="rank-Gu"></div>
+    <details><summary>Show the five driest Gu seasons as a table</summary><div class="tablewrap" id="table-Gu"></div></details>
+    <h3>Deyr, October-December</h3>
+    <div id="rank-Deyr"></div>
+    <details><summary>Show the five driest Deyr seasons as a table</summary><div class="tablewrap" id="table-Deyr"></div></details>
+  </section>
+
+  <section id="foodsec">
+    <h2>Food insecurity</h2>
+    <p class="finding" id="food-finding"></p>
+    <p class="note">Shaded bands mark the driest seasons above.</p>
+    <h3>IPC: people in Phase 3 (Crisis) or worse</h3>
+    <p class="note">National population by phase in the current period of each analysis, in millions.</p>
+    <div id="ipc"></div>
+    <details><summary>Show as table</summary><div class="tablewrap" id="ipc-table"></div></details>
+    <h3>FEWS NET: share of areas in Phase 3 (Crisis) or worse</h3>
+    <p class="note">Current situation in each round, as a share of classified areas (livelihood zones within districts,
+      IDP camps excluded). The set of areas changed over time; hover for the count.</p>
+    <div id="fews"></div>
+  </section>
+
+  <footer id="data">
+    <h2>About the data</h2>
+    <dl>
+      <dt>Rainfall</dt><dd>CHIRPS monthly rainfall from the <a href="https://cdi.faoswalim.org/">FAO SWALIM Somalia Drought
+        Monitor</a>, averaged over each region (COD boundaries) and over Somalia; seasonal totals compared with 2001-2025.</dd>
+      <dt>SPI-3</dt><dd>SWALIM's 3-month Standardized Precipitation Index (CHIRPS, calibrated on 1981-2020) at the end of each
+        season (May, December); share of the 74 districts whose average is -1.0 or below.</dd>
+      <dt>CDI</dt><dd>SWALIM's Combined Drought Index (rainfall, temperature, vegetation) at the end of each season; share of area
+        at 0.8 or below (moderate, severe or extreme drought).</dd>
+      <dt>ASI</dt><dd>FAO GIEWS <a href="https://www.fao.org/giews/earthobservation/country/index.jsp?code=SOM&type=11">Agricultural
+        Stress Index</a>: share of cropland with a vegetation health index below 35 at the end of the first season (Gu). FAO
+        publishes no national value for Deyr.</dd>
+      <dt>IPC</dt><dd><a href="https://www.ipcinfo.org/">IPC</a> acute food insecurity analyses for Somalia from 2017, national
+        population by phase in each analysis's current period.</dd>
+      <dt>FEWS NET</dt><dd><a href="https://fews.net/">FEWS NET</a> IPC-compatible classifications, current situation; areas
+        marked as receiving humanitarian assistance count at their classified phase. FEWS NET's analysis is separate from the IPC.</dd>
+    </dl>
+    <p>Seasons: Gu March-May, Deyr October-December. Driest seasons: among the five driest in all, or all but
+      one, of the indicators that cover them; rankings start in 2003, the first year all three SWALIM products cover. Deyr
+      <span id="deyr-last"></span> is the latest complete Deyr season.</p>
+    <p>Updated <span id="built"></span> &middot; OCHA Centre for Humanitarian Data</p>
+  </footer>
+</div>
+
+<script>
+const DATA = __DATA__;
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const MONTH = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const OCHA = "#418fde", OCHA_DARK = "#1f5fa8", MUTED = "#5b6573", GRID = "#edf0f3";
+const FONT = {family: '"Roboto", "Segoe UI", Arial, sans-serif', size: 13, color: "#1f2933"};
+const BASE = {font: FONT, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+              hoverlabel: {font: FONT, bgcolor: "#ffffff", bordercolor: "#c9d0d8"}};
+const CFG = {displayModeBar: false, responsive: true};
+const IPC_COL = {3: "#e67800", 4: "#c80000", 5: "#640000"};   // IPC phase colours
+const IPC_NAME = {3: "Phase 3 Crisis", 4: "Phase 4 Emergency", 5: "Phase 5 Catastrophe"};
+const fmt = (v, d = 0) => v == null ? "no data" : v.toFixed(d);
+const list = a => a.length <= 1 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+const monthYear = s => { const d = new Date(s); return `${MONTH[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+const axisTitle = t => ({text: t, font: {...FONT, color: MUTED}});
+
+document.getElementById("built").textContent = DATA.built;
+document.getElementById("deyr-last").textContent = Math.max(...DATA.seasons.Deyr[0].years);
+
+// ---------- Seasonality ----------
+const S = DATA.seasonality, nat = S.national;
+const GU = [2, 3, 4], DEYR = [9, 10, 11], WET = new Set([...GU, ...DEYR]);
+const peakOf = ms => ms.reduce((b, m) => nat[m] > nat[b] ? m : b, ms[0]);
+const total = nat.reduce((a, b) => a + b, 0);
+const share = ms => (ms.reduce((s, m) => s + nat[m], 0) / total * 100).toFixed(0);
+document.getElementById("tile-seasons").innerHTML =
+  `<b>Gu</b> March-May: ${share(GU)}% of yearly rainfall, peak in ${MONTH[peakOf(GU)]}<br>` +
+  `<b>Deyr</b> October-December: ${share(DEYR)}%, peak in ${MONTH[peakOf(DEYR)]}`;
+document.getElementById("season-finding").textContent =
+  `Somalia has two rainy seasons. Over 2001-2025, March-May brought ${share(GU)}% of the year's rainfall and ` +
+  `October-December ${share(DEYR)}%, with peaks in ${MONTH[peakOf(GU)]} and ${MONTH[peakOf(DEYR)]}.`;
+
+const LIGHT = "#c9d6e6";
+const monthColors = MON.map((_, m) => WET.has(m) ? OCHA : LIGHT);
+Plotly.newPlot("clim-national", [{
+  type: "bar", x: MON, y: nat, marker: {color: monthColors, cornerradius: 3},
+  text: nat.map(v => v.toFixed(0)), textposition: "outside", textfont: {...FONT, size: 12, color: MUTED}, cliponaxis: false,
+  hovertemplate: "%{x}: %{y:.0f} mm<extra></extra>"
+}], {...BASE, height: 260, margin: {l: 8, r: 8, t: 18, b: 28}, bargap: 0.35,
+  yaxis: {visible: false, fixedrange: true, range: [0, Math.max(...nat) * 1.18]}, xaxis: {fixedrange: true, ticks: ""}}, CFG);
+
+const regMax = Math.max(...S.z.flat());
+const holder = document.getElementById("clim-regions");
+S.regions.forEach((name, i) => {
+  const box = document.createElement("div"); box.className = "r";
+  box.innerHTML = `<h4>${name}</h4><div id="reg-${i}"></div>`; holder.appendChild(box);
+  Plotly.newPlot(`reg-${i}`, [{
+    type: "bar", x: MON, y: S.z[i], marker: {color: monthColors, cornerradius: 2},
+    customdata: MON, hovertemplate: `${name}, %{customdata}: %{y:.0f} mm<extra></extra>`
+  }], {...BASE, height: 110, margin: {l: 26, r: 4, t: 4, b: 18}, bargap: 0.25, showlegend: false,
+    yaxis: {range: [0, regMax * 1.05], tickvals: [0, 50, 100], gridcolor: GRID, zeroline: false, fixedrange: true, tickfont: {...FONT, size: 10, color: MUTED}},
+    xaxis: {fixedrange: true, ticks: "", tickvals: MON, ticktext: MON.map(m => m[0]), tickfont: {...FONT, size: 10, color: MUTED}}}, CFG);
+});
+
+let t = "<table><tr><th>Region</th>" + MON.map(m => `<th>${m}</th>`).join("") + "</tr>";
+S.regions.forEach((r, i) => { t += `<tr><td>${r}</td>` + S.z[i].map(v => `<td class="num">${fmt(v)}</td>`).join("") + "</tr>"; });
+document.getElementById("clim-table").innerHTML = t + "</table>";
+
+// ---------- Driest seasons ----------
+const HOT = "#d9590f";
+const PANEL = {
+  rain_pct_avg: {title: "Rainfall, % of the 2001-2025 average", ref: 100},
+  spi_pct_districts_le_m1: {title: "SPI-3: % of districts at -1.0 or below"},
+  cdi_pct_moderate_plus: {title: "CDI: % of area in moderate drought or worse"},
+  asi_pct: {title: "ASI: % of cropland under stress"},
+};
+const parts = [];
+for (const season of ["Gu", "Deyr"]) {
+  const rows = DATA.seasons[season];
+  const years = [...new Set(rows.flatMap(r => r.years))].sort();
+  const n = rows.length, gap = 0.07, h = (1 - gap * (n - 1)) / n;
+  const traces = [], layout = {...BASE, height: 150 * n + 40, margin: {l: 40, r: 8, t: 22, b: 30}, showlegend: false,
+                               shapes: [], annotations: []};
+  rows.forEach((r, k) => {
+    const ax = k === 0 ? "" : String(k + 1), y0 = 1 - (k + 1) * h - k * gap, y1 = y0 + h;
+    const vals = years.map(y => { const i = r.years.indexOf(y); return i < 0 ? null : r.values[i]; });
+    const ranks = years.map(y => { const i = r.years.indexOf(y); return i < 0 ? null : r.ranks[i]; });
+    traces.push({type: "bar", x: years.map(String), y: vals, xaxis: "x" + ax, yaxis: "y" + ax,
+      marker: {color: ranks.map(q => q != null && q <= 5 ? HOT : LIGHT), cornerradius: 2},
+      text: ranks.map(q => q != null && q <= 5 ? String(q) : ""), textposition: "outside", cliponaxis: false,
+      textfont: {...FONT, size: 11, color: HOT},
+      customdata: ranks.map(q => q == null ? "no data" : `rank ${q} of ${r.n}`),
+      hovertemplate: `${season} %{x}<br>${PANEL[r.key].title}: <b>%{y:.1f}</b><br>%{customdata}<extra></extra>`});
+    const vmax = Math.max(...vals.filter(v => v != null));
+    layout["yaxis" + ax] = {domain: [y0, y1], range: [0, vmax * 1.22], gridcolor: GRID, zeroline: false, fixedrange: true,
+                            tickfont: {...FONT, size: 11, color: MUTED}, nticks: 4};
+    layout["xaxis" + ax] = {anchor: "y" + ax, matches: k ? "x" : undefined, fixedrange: true, ticks: "",
+                            showticklabels: k === n - 1, tickangle: -90, tickfont: {...FONT, size: 11}, dtick: 1};
+    layout.annotations.push({xref: "paper", yref: "paper", x: 0, y: y1, xanchor: "left", yanchor: "bottom",
+                             text: `<b>${PANEL[r.key].title}</b>`, showarrow: false, font: {...FONT, size: 12}});
+    if (PANEL[r.key].ref) layout.shapes.push({type: "line", xref: "paper", yref: "y" + ax, x0: 0, x1: 1,
+      y0: PANEL[r.key].ref, y1: PANEL[r.key].ref, line: {color: MUTED, width: 1, dash: "dot"}});
+  });
+  Plotly.newPlot(`rank-${season}`, traces, layout, CFG);
+
+  let tb = "<table><tr><th>Indicator</th>" + [1,2,3,4,5].map(k => `<th>${k}</th>`).join("") + "</tr>";
+  rows.forEach(r => {
+    const order = r.years.map((y, i) => [y, r.ranks[i], r.values[i]]).filter(d => d[1] != null).sort((a, b) => a[1] - b[1]).slice(0, 5);
+    tb += `<tr><td>${r.label} (${r.first}-${r.last})</td>` + order.map(d => `<td>${d[0]}: ${fmt(d[2], 1)}</td>`).join("") + "</tr>";
+  });
+  document.getElementById(`table-${season}`).innerHTML = tb + "</table>";
+
+  const c = DATA.common[season];
+  document.getElementById(`tile-${season.toLowerCase()}`).innerHTML =
+    c.map(d => `<span class="year" title="among the five driest in ${d.hits} of ${d.of} indicators">${d.year}</span>`).join("");
+  if (c.length) parts.push(`${season} ${list(c.map(d => String(d.year)))}`);
+}
+document.getElementById("driest-finding").textContent = parts.length
+  ? `Seasons among the five driest in all, or all but one, of the indicators that cover them: ${parts.join("; ")}.`
+  : "No season is among the five driest in all, or all but one, of the indicators that cover it.";
+
+// ---------- Food insecurity ----------
+const dryBands = [];
+for (const [season, m0, m1] of [["Gu", 3, 5], ["Deyr", 10, 12]])
+  for (const d of DATA.common[season])
+    dryBands.push({type: "rect", xref: "x", yref: "paper", y0: 0, y1: 1, layer: "below", line: {width: 0},
+      fillcolor: "rgba(65,143,222,0.13)",
+      x0: `${d.year}-${String(m0).padStart(2, "0")}-01`, x1: `${d.year}-${String(m1).padStart(2, "0")}-28`});
+
+const I = DATA.ipc;
+Plotly.newPlot("ipc", [3, 4, 5].map(k => ({
+  type: "bar", name: IPC_NAME[k], x: I.x, y: I[`p${k}`], marker: {color: IPC_COL[k]},
+  customdata: I.x.map((x, i) => [monthYear(x), monthYear(I.end[i]), I.title[i]]),
+  hovertemplate: `%{customdata[2]}<br>%{customdata[0]} to %{customdata[1]}<br>${IPC_NAME[k]}: %{y:.2f} million<extra></extra>`
+})), {...BASE, barmode: "stack", height: 320, margin: {l: 48, r: 8, t: 8, b: 32}, bargap: 0.05, shapes: dryBands,
+  legend: {orientation: "h", y: 1.12, x: 0},
+  yaxis: {title: axisTitle("million people"), gridcolor: GRID, zeroline: false, fixedrange: true},
+  xaxis: {type: "date", range: ["2016-12-01", "2027-01-31"], fixedrange: true}}, CFG);
+
+const tot = I.x.map((_, i) => I.p3[i] + I.p4[i] + I.p5[i]);
+const iMax = tot.indexOf(Math.max(...tot));
+let it = "<table><tr><th>Analysis</th><th>Current period</th><th>Phase 3</th><th>Phase 4</th><th>Phase 5</th><th>Phase 3+</th></tr>";
+I.x.forEach((x, i) => { it += `<tr><td>${I.title[i]}</td><td>${monthYear(x)} to ${monthYear(I.end[i])}</td>` +
+  [I.p3[i], I.p4[i], I.p5[i], tot[i]].map(v => `<td class="num">${v.toFixed(2)} M</td>`).join("") + "</tr>"; });
+document.getElementById("ipc-table").innerHTML = it + "</table>";
+
+const F = DATA.fewsnet;
+Plotly.newPlot("fews", [
+  {type: "scatter", mode: "lines+markers", name: "Phase 3 or worse", x: F.x, y: F.p3, line: {color: IPC_COL[3], width: 2},
+   marker: {size: 5}, customdata: F.n, hovertemplate: "%{x|%B %Y}<br>Phase 3 or worse: %{y:.0f}% of %{customdata} areas<extra></extra>"},
+  {type: "scatter", mode: "lines+markers", name: "Phase 4 or worse", x: F.x, y: F.p4, line: {color: IPC_COL[4], width: 2},
+   marker: {size: 5}, customdata: F.n, hovertemplate: "%{x|%B %Y}<br>Phase 4 or worse: %{y:.0f}% of %{customdata} areas<extra></extra>"}
+], {...BASE, height: 300, margin: {l: 48, r: 8, t: 8, b: 32}, shapes: dryBands, legend: {orientation: "h", y: 1.12, x: 0},
+  yaxis: {title: axisTitle("% of areas"), range: [0, 100], gridcolor: GRID, zeroline: false, fixedrange: true},
+  xaxis: {type: "date", range: ["2010-10-01", "2027-01-31"], fixedrange: true}}, CFG);
+
+const fMax = F.p4.indexOf(Math.max(...F.p4));
+document.getElementById("food-finding").textContent =
+  `The IPC's highest count of people in Phase 3 or worse since ${new Date(I.x[0]).getUTCFullYear()} is ` +
+  `${tot[iMax].toFixed(1)} million, for ${monthYear(I.x[iMax])} to ${monthYear(I.end[iMax])}. FEWS NET's highest share of ` +
+  `areas in Phase 4 or worse is ${F.p4[fMax].toFixed(0)}%, in ${monthYear(F.x[fMax])}.`;
+</script>
+</body>
+</html>
