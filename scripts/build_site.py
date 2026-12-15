@@ -152,6 +152,8 @@ THRESHOLDS = [
     ("cdi_08", "CDI", "Below 0.8", lambda v: v < 0.8),
     ("cdi_06", "CDI", "Below 0.6", lambda v: v < 0.6),
     ("cdi_04", "CDI", "Below 0.4", lambda v: v < 0.4),
+    ("cdi_065", "CDI, drought plan", "0.65 or below", lambda v: v <= 0.65),
+    ("cdi_060", "CDI, drought plan", "0.60 or below", lambda v: v <= 0.60),
 ]
 
 
@@ -185,7 +187,7 @@ def district_counts(rain2: pd.DataFrame, spi: pd.DataFrame, cdi: pd.DataFrame) -
         for key, ind, _, test in THRESHOLDS:
             if test is None:
                 continue
-            d = spi if ind == "SPI-3" else cdi
+            d = spi if ind == "SPI-3" else cdi  # every other test is a CDI one
             d = d[d.month == end]
             cnt[key] = test(d.mean_value).groupby(d.year).sum()
         cnt = cnt[cnt.index >= FIRST_YEAR].sort_index()
