@@ -146,6 +146,7 @@ def district_payload(rain2: pd.DataFrame) -> dict:
 THRESHOLDS = [
     ("rain_t3", "Rainfall", "Driest third", None),
     ("rain_t5", "Rainfall", "Driest fifth", None),
+    ("rain_p60", "Rainfall", "Below 60% of average", None),
     ("spi_m1", "SPI-3", "-1.0 or below", lambda v: v <= -1.0),
     ("spi_m15", "SPI-3", "-1.5 or below", lambda v: v <= -1.5),
     ("spi_m2", "SPI-3", "-2.0 or below", lambda v: v <= -2.0),
@@ -161,7 +162,8 @@ def district_counts(rain2: pd.DataFrame, spi: pd.DataFrame, cdi: pd.DataFrame) -
     """Per season, the number of districts past each threshold.
 
     Rainfall: the season total against the district's own 2001-2025 season totals (driest
-    third = below the 33rd percentile, driest fifth = below the 20th). SPI-3 and CDI: the
+    third = below the 33rd percentile, driest fifth = below the 20th, below 60% of the 2001-2025
+    average). SPI-3 and CDI: the
     district mean at the season's last month (May, December).
     """
     out = {"n_districts": int(rain2.pcode.nunique()), "columns": [], "seasons": {}}
@@ -176,11 +178,13 @@ def district_counts(rain2: pd.DataFrame, spi: pd.DataFrame, cdi: pd.DataFrame) -
             .unstack()
             .rename(columns={1 / 3: "q3", 0.2: "q5"})
         )
+        q["avg"] = r[r.year.between(*CLIM)].groupby("pcode").tot.mean()
         r = r.merge(q, on="pcode")
         cnt = pd.DataFrame(
             {
                 "rain_t3": (r.tot < r.q3).groupby(r.year).sum(),
                 "rain_t5": (r.tot < r.q5).groupby(r.year).sum(),
+                "rain_p60": (r.tot < 0.6 * r.avg).groupby(r.year).sum(),
             }
         )
         end = h.SEASON_END[season]
