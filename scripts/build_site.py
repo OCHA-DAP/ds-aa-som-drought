@@ -142,6 +142,60 @@ def district_payload(rain2: pd.DataFrame) -> dict:
     }
 
 
+# column key, indicator, threshold label, test on the district value
+THRESHOLDS = [
+    ("rain_t3", "Rainfall", "Driest third", None),
+    ("rain_t5", "Rainfall", "Driest fifth", None),
+    ("spi_m1", "SPI-3", "-1.0 or below", lambda v: v <= -1.0),
+    ("spi_m15", "SPI-3", "-1.5 or below", lambda v: v <= -1.5),
+    ("spi_m2", "SPI-3", "-2.0 or below", lambda v: v <= -2.0),
+    ("cdi_08", "CDI", "Below 0.8", lambda v: v < 0.8),
+    ("cdi_06", "CDI", "Below 0.6", lambda v: v < 0.6),
+    ("cdi_04", "CDI", "Below 0.4", lambda v: v < 0.4),
+]
+
+
+def district_counts(rain2: pd.DataFrame, spi: pd.DataFrame, cdi: pd.DataFrame) -> dict:
+    """Per season, the number of districts past each threshold.
+
+    Rainfall: the season total against the district's own 2001-2025 season totals (driest
+    third = below the 33rd percentile, driest fifth = below the 20th). SPI-3 and CDI: the
+    district mean at the season's last month (May, December).
+    """
+    out = {"n_districts": int(rain2.pcode.nunique()), "columns": [], "seasons": {}}
+    out["columns"] = [{"key": k, "indicator": i, "label": lab} for k, i, lab, _ in THRESHOLDS]
+    for season, months in h.SEASONS.items():
+        r = rain2[rain2.month.isin(months)].groupby(["pcode", "year"]).rain_mm.agg(["sum", "size"])
+        r = r[r["size"] == len(months)]["sum"].rename("tot").reset_index()
+        q = (
+            r[r.year.between(*CLIM)]
+            .groupby("pcode")
+            .tot.quantile([1 / 3, 0.2])
+            .unstack()
+            .rename(columns={1 / 3: "q3", 0.2: "q5"})
+        )
+        r = r.merge(q, on="pcode")
+        cnt = pd.DataFrame(
+            {
+                "rain_t3": (r.tot < r.q3).groupby(r.year).sum(),
+                "rain_t5": (r.tot < r.q5).groupby(r.year).sum(),
+            }
+        )
+        end = h.SEASON_END[season]
+        for key, ind, _, test in THRESHOLDS:
+            if test is None:
+                continue
+            d = spi if ind == "SPI-3" else cdi
+            d = d[d.month == end]
+            cnt[key] = test(d.mean_value).groupby(d.year).sum()
+        cnt = cnt[cnt.index >= FIRST_YEAR].sort_index()
+        out["seasons"][season] = {
+            "years": [int(y) for y in cnt.index],
+            **{k: [None if pd.isna(v) else int(v) for v in cnt[k]] for k, *_ in THRESHOLDS},
+        }
+    return out
+
+
 def ipc_payload(i: pd.DataFrame) -> dict:
     cur = (
         i[i.period == "current"]
@@ -183,6 +237,12 @@ def main() -> None:
     rain2 = stratus.load_parquet_from_blob(
         f"{h.PROC}/swalim/rainfall_adm2_monthly.parquet", stage=STAGE
     )
+    spi_d = stratus.load_parquet_from_blob(
+        f"{h.PROC}/swalim/spi3_district_monthly.parquet", stage=STAGE
+    )
+    cdi_d = stratus.load_parquet_from_blob(
+        f"{h.PROC}/swalim/cdi_district_monthly.parquet", stage=STAGE
+    )
     ipc = stratus.load_parquet_from_blob(f"{h.PROC}/ipc/ipc_national.parquet", stage=STAGE)
     few = stratus.load_parquet_from_blob(
         f"{h.PROC}/fewsnet/fewsnet_current_shares.parquet", stage=STAGE
@@ -194,6 +254,7 @@ def main() -> None:
         "common": {k: common_driest(v) for k, v in seasons.items()},
         "rain_range": [int(rain.year.min()), int(rain[rain.month == 12].year.max())],
         "districts": district_payload(rain2),
+        "counts": district_counts(rain2, spi_d, cdi_d),
         "ipc": ipc_payload(ipc),
         "fewsnet": fewsnet_payload(few),
     }

@@ -51,6 +51,10 @@
   th, td { padding: 4px 9px; border-bottom: 1px solid var(--rule); text-align: left; white-space: nowrap; }
   th { font-weight: 600; background: #f7f9fb; }
   td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.counts th, table.counts td { text-align: center; padding: 4px 8px; }
+  table.counts th.grp { border-bottom: 2px solid var(--ocha-blue); }
+  table.counts td.yr { text-align: left; }
+  table.counts td.c { font-variant-numeric: tabular-nums; min-width: 44px; border: 2px solid #fff; border-radius: 3px; }
 
   .regions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 16px; margin-top: 4px; }
   .regions .r h4 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--text); }
@@ -74,7 +78,7 @@
   <p>When the Gu and Deyr rains fall, which seasons were driest, and how food insecurity changed.</p>
 </div></header>
 <nav><div class="wrap">
-  <a href="#seasonality">Seasonality</a><a href="#driest">Driest seasons</a><a href="#foodsec">Food insecurity</a><a href="#data">About the data</a>
+  <a href="#seasonality">Seasonality</a><a href="#driest">Driest seasons</a><a href="#districts-past">Districts past thresholds</a><a href="#foodsec">Food insecurity</a><a href="#data">About the data</a>
 </div></nav>
 
 <div class="wrap">
@@ -120,6 +124,23 @@
     <h3>Deyr, October-December</h3>
     <div id="rank-Deyr"></div>
     <details><summary>Show the five driest Deyr seasons as a table</summary><div class="tablewrap" id="table-Deyr"></div></details>
+  </section>
+
+  <section id="districts-past">
+    <h2>Districts past drought thresholds</h2>
+    <p class="note" id="counts-note"></p>
+    <ul class="note">
+      <li>Rainfall: the season total compared with the same district's 2001-2025 season totals. Driest third means below
+        the district's 33rd percentile, driest fifth below its 20th percentile.</li>
+      <li>SPI-3 and CDI: the district average at the end of the season (May for Gu, December for Deyr).</li>
+      <li>SPI-3: -1.0, -1.5 and -2.0 are the moderate, severe and extreme drought limits of the index.</li>
+      <li>CDI: 0.8, 0.6 and 0.4 are the upper limits of the SWALIM moderate, severe and extreme drought classes.</li>
+    </ul>
+    <p class="note">Darker cells mean more districts. Highlighted years are the driest seasons above.</p>
+    <h3>Gu, March-May</h3>
+    <div class="tablewrap" id="counts-Gu"></div>
+    <h3>Deyr, October-December</h3>
+    <div class="tablewrap" id="counts-Deyr"></div>
   </section>
 
   <section id="foodsec">
@@ -309,6 +330,39 @@ for (const season of ["Gu", "Deyr"]) {
 document.getElementById("driest-finding").textContent = parts.length
   ? `Seasons among the five driest in all, or all but one, of the indicators that cover them: ${parts.join("; ")}.`
   : "No season is among the five driest in all, or all but one, of the indicators that cover it.";
+
+// ---------- Districts past thresholds ----------
+{
+  const C = DATA.counts, N = C.n_districts;
+  document.getElementById("counts-note").textContent =
+    `Number of Somalia's ${N} districts past each threshold in each season, ${FIRST_SHOWN()}.`;
+  // sequential blue ramp, light to dark; text turns white on the darker steps
+  const RAMP = ["#ffffff", "#eaf2fc", "#c6dcf5", "#94bde9", "#5f9bdc", "#2f78c4", "#1f5fa8"];
+  const shade = v => v == null ? "#f5f7fa" : RAMP[Math.min(RAMP.length - 1, Math.ceil(6 * v / N))];
+  const groups = [];
+  C.columns.forEach(c => { const g = groups[groups.length - 1];
+    if (g && g.name === c.indicator) g.n++; else groups.push({name: c.indicator, n: 1}); });
+  for (const season of ["Gu", "Deyr"]) {
+    const S = C.seasons[season], hot = new Set(DATA.common[season].map(d => d.year));
+    let t = `<table class="counts"><tr><th rowspan="2" style="text-align:left">${season}</th>` +
+      groups.map(g => `<th class="grp" colspan="${g.n}">${g.name}</th>`).join("") + "</tr><tr>" +
+      C.columns.map(c => `<th>${c.label}</th>`).join("") + "</tr>";
+    S.years.forEach((y, i) => {
+      t += `<tr><td class="yr">${hot.has(y) ? `<span class="year">${y}</span>` : y}</td>`;
+      C.columns.forEach(c => { const v = S[c.key][i];
+        const bg = shade(v), dark = v != null && Math.ceil(6 * v / N) >= 4;
+        t += `<td class="c" style="background:${bg};color:${dark ? "#fff" : "var(--text)"}" ` +
+             `title="${season} ${y}, ${c.indicator} ${c.label}: ${v == null ? "no data" : v + " of " + N + " districts"}">` +
+             `${v == null ? "–" : v}</td>`; });
+      t += "</tr>";
+    });
+    document.getElementById(`counts-${season}`).innerHTML = t + "</table>";
+  }
+  function FIRST_SHOWN() {
+    const ys = ["Gu", "Deyr"].flatMap(s => C.seasons[s].years);
+    return `${Math.min(...ys)}-${Math.max(...ys)}`;
+  }
+}
 
 // ---------- Food insecurity ----------
 const dryBands = [];
